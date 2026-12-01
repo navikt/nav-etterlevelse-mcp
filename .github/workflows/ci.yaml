@@ -21,6 +21,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up pnpm
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -42,3 +44,79 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+  mcp-compliance:
+    name: MCP-samsvar (/mcp/gw)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # Falske verdier: /mcp/gw bruker dem ikke, men serveren krever dem ved oppstart.
+      BASE_URL: http://127.0.0.1:8080
+      AZURE_APP_CLIENT_ID: test-client
+      AZURE_APP_CLIENT_SECRET: test-secret
+      AZURE_APP_TENANT_ID: test-tenant
+      AZURE_OPENID_CONFIG_TOKEN_ENDPOINT: http://127.0.0.1:9/token
+      AZURE_OPENID_CONFIG_ISSUER: http://127.0.0.1:9
+      # Gateway-oppsett mot den falske Texas-en i .github/compliance/texas-stub.mjs.
+      NAIS_CLUSTER_NAME: dev-gcp
+      AZURE_APP_PRE_AUTHORIZED_APPS: '[{"name":"dev-gcp:copilot:fleet-gateway","clientId":"test-fleet-gateway"}]'
+      NAIS_TOKEN_INTROSPECTION_ENDPOINT: http://127.0.0.1:7164/api/v1/introspect
+      NAIS_TOKEN_EXCHANGE_ENDPOINT: http://127.0.0.1:7164/api/v1/token/exchange
+      NAIS_TOKEN_ENDPOINT: http://127.0.0.1:7164/api/v1/token
+      ETTERLEVELSE_API_BASE_URL: http://127.0.0.1:9
+      BEHANDLINGSKATALOG_API_BASE_URL: http://127.0.0.1:9
+      MCP_LEGACY_PROTOCOL_UNTIL: "2028-12-31"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        with:
+          run_install: false
+          standalone: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.12.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Start falsk Texas og serveren
+        run: |
+          node .github/compliance/texas-stub.mjs > "$RUNNER_TEMP/texas.log" 2>&1 &
+          node dist/index.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/health > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "::error::Serveren svarte ikke på /health innen 30 sekunder"
+          cat "$RUNNER_TEMP/server.log"
+          exit 1
+
+      - name: Kjør mcp-compliance
+        uses: navikt/copilot/cli/mcp-compliance@50066cf95d1762b518d5cb452e8fa1c6d6b1b2f3 # cli/mcp-compliance/v0.2.4
+        with:
+          url: http://127.0.0.1:8080/mcp/gw
+          # Pinner binærfila. Actionen faller tilbake til nyeste versjon når den er pinnet til SHA.
+          version: v0.2.4
+          # Testtokens som bare den falske Texas-en godtar.
+          token: bruker
+          app-token: app
+          tool: get_my_teams
+          args: -legacy
+
+      - name: Vis logger ved feil
+        if: failure()
+        run: |
+          echo "--- server.log"; cat "$RUNNER_TEMP/server.log" || true
+          echo "--- texas.log"; cat "$RUNNER_TEMP/texas.log" || true
