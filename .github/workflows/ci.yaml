@@ -112,7 +112,6 @@ jobs:
           # Testtokens som bare den falske Texas-en godtar.
           token: bruker
           app-token: app
-          tool: get_my_teams
 
       - name: Vis logger ved feil
         if: failure()
