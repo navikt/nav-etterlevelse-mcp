@@ -17,6 +17,7 @@ import type { SessionContext } from '../server.js';
 import { userKeyFor, workSessionTracker } from '../workSessionTracker.js';
 import { isWriteEnabled } from '../../unleash.js';
 import { erPvkKrav, PVK_TAGG } from './pvkKravRegel.js';
+import { erRelevantKrav } from './kravRelevans.js';
 
 const etterlevelseFrontendUrl = config.api.etterlevelseFrontendUrl;
 
@@ -135,6 +136,18 @@ const irrelevansForCodes = [
   'VEDTAKSBEHANDLING',
   'OKONOMISYSTEM',
 ] as const;
+
+// relevansFor kommer fra GraphQL som [{ code, shortName }]. Regelen sammenligner bare kodene.
+function relevansForKoder(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((entry) => {
+    if (typeof entry === 'string') return [entry];
+    if (isRecord(entry) && typeof entry.code === 'string') return [entry.code];
+    return [];
+  });
+}
 
 // Følger frontend sin etterlevelseDokumentasjonToDomainToObject nøyaktig.
 // Frontend sletter kun disse 7 feltene — alt annet (inkl. versjonHistorikk)
@@ -717,12 +730,20 @@ export function registerEtterlevelseTools(server: McpServer, ctx: SessionContext
     'list_krav',
     {
       description:
-        'List krav. Hvis etterlevelseDokumentasjonId oppgis, returneres kun gjeldende krav for det dokumentet (anbefalt for gap-analyse). Uten id returneres alle aktive krav.',
+        'List gjeldende krav. Med etterlevelseDokumentasjonId returneres kravene for det dokumentet (anbefalt for gap-analyse av et påbegynt dokument). ' +
+        'Uten id returneres alle gjeldende krav. Oppgi da irrelevansFor for å få de samme kravene som et nytt dokument med disse egenskapene ville fått.',
       inputSchema: {
         etterlevelseDokumentasjonId: z
           .string()
           .optional()
           .describe('UUID for dokumentasjonen — gir kun gjeldende krav for dette dokumentet'),
+        irrelevansFor: z
+          .array(z.enum(irrelevansForCodes))
+          .optional()
+          .describe(
+            'Egenskaper som IKKE er relevante for systemet (samme koder som i create_etterlevelse_dokumentasjon). ' +
+              'Gir kravlisten et dokument med disse egenskapene ville fått. Kan ikke kombineres med etterlevelseDokumentasjonId.',
+          ),
         relevansFor: z.string().optional().describe('Filtrer på relevans-for feltet'),
         tema: z.string().optional().describe('Filtrer på tema'),
         tagger: z
@@ -732,10 +753,22 @@ export function registerEtterlevelseTools(server: McpServer, ctx: SessionContext
       },
       annotations: readOnlyAnnotations,
     },
-    async ({ etterlevelseDokumentasjonId, relevansFor, tema, tagger }) => {
+    async ({ etterlevelseDokumentasjonId, irrelevansFor, relevansFor, tema, tagger }) => {
+      if (etterlevelseDokumentasjonId && irrelevansFor) {
+        return toolError(
+          'Oppgi enten etterlevelseDokumentasjonId eller irrelevansFor, ikke begge. ' +
+            'Med dokument-ID bruker backend dokumentets egne egenskaper.',
+        );
+      }
       try {
+        const krav = await client.listKrav({ etterlevelseDokumentasjonId, relevansFor, tema, tagger });
+        if (!irrelevansFor) {
+          return toolResult(krav);
+        }
         return toolResult(
-          await client.listKrav({ etterlevelseDokumentasjonId, relevansFor, tema, tagger }),
+          krav.filter((item) =>
+            erRelevantKrav(relevansForKoder(isRecord(item) ? item.relevansFor : undefined), irrelevansFor),
+          ),
         );
       } catch (error) {
         return toolError(error);
