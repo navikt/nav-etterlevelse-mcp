@@ -1,8 +1,8 @@
 {
   "collection": "nav-pilot",
-  "version": "2026.11.25-150259-990237d",
+  "version": "2026.11.28-220606-c3e85e1",
   "scope": "repo",
-  "source_sha": "990237d3808f70cef95aa45e38974b98566b1831",
+  "source_sha": "c3e85e13b2faaeb509ba7e62c49581e590c89b6c",
   "installed_at": "2026-06-12T12:31:30Z",
   "files": [
     {
@@ -36,12 +36,13 @@
     },
     {
       "path": ".github/agents/nav-pilot-opus.agent.md",
-      "hash": "9589574e7c94010a"
+      "hash": "c2cfb4f3122115e0",
+      "revision": "c3e85e13b2faaeb509ba7e62c49581e590c89b6c"
     },
     {
       "path": ".github/agents/nav-pilot.agent.md",
-      "hash": "a6d797b0efe8bbfb",
-      "revision": "990237d3808f70cef95aa45e38974b98566b1831"
+      "hash": "c4a2067e7b34ece2",
+      "revision": "c3e85e13b2faaeb509ba7e62c49581e590c89b6c"
     },
     {
       "path": ".github/agents/research.agent.md",
@@ -231,7 +232,8 @@
     },
     {
       "path": ".github/skills/mcp-server-authoring/",
-      "hash": "4ec45295bc50f87f"
+      "hash": "8b05d3e8aa2e35b7",
+      "revision": "c3e85e13b2faaeb509ba7e62c49581e590c89b6c"
     },
     {
       "path": ".github/skills/nais/",
