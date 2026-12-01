@@ -508,6 +508,39 @@ describe('EtterlevelseClient — parametriserte GraphQL-spørringer', () => {
       tagger: tags,
     });
   });
+
+  it('listKrav uten dokument henter gjeldende krav via GraphQL med tagger og tema som variabler', async () => {
+    const getBody = captureGraphql({
+      krav: {
+        content: [
+          { kravNummer: 101, relevansFor: [{ code: 'PERSONOPPLYSNINGER' }] },
+          { kravNummer: 230, relevansFor: [{ code: 'OKONOMISYSTEM' }] },
+        ],
+      },
+    });
+    const client = new EtterlevelseClient('fake-token', 'https://test.local/api');
+    const tema = 'PERSONVERN"injection';
+
+    const result = await client.listKrav({ tagger: ['Personvernkonsekvensvurdering'], tema });
+
+    const body = getBody();
+    expect(body?.query).toContain('gjeldendeKrav: true');
+    expect(body?.query).toContain('relevansFor { code shortName }');
+    expect(body?.query).not.toContain(tema);
+    expect(body?.variables).toEqual({ tagger: ['Personvernkonsekvensvurdering'], tema });
+    expect(result).toHaveLength(2);
+  });
+
+  it('listKrav uten dokument og uten filter sender ingen variabler', async () => {
+    const getBody = captureGraphql({ krav: { content: [] } });
+    const client = new EtterlevelseClient('fake-token', 'https://test.local/api');
+
+    await client.listKrav({});
+
+    const body = getBody();
+    expect(body?.query).toContain('krav(filter: { gjeldendeKrav: true })');
+    expect(body?.query).not.toContain('$');
+  });
 });
 
 describe('EtterlevelseClient — URL-koding av sti-parametere', () => {

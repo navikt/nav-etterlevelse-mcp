@@ -34,7 +34,7 @@ bevart for auditing.
 | `list_etterlevelse_dokumentasjoner` | Søk/list etterlevelsesdokumentasjoner |
 | `get_etterlevelse_dokumentasjon` | Hent ett dokument med alle etterlevelser og begrunnelsestekst |
 | `get_etterlevelse_status_oversikt` | Hent statusoversikt uten begrunnelsestekst — bruk for gap-analyse |
-| `list_krav` | List krav, filtrer på tema, tagger eller dokument |
+| `list_krav` | List gjeldende krav, filtrer på tema, tagger eller dokument. Med `irrelevansFor` gis kravlisten et nytt dokument med disse egenskapene ville fått |
 | `get_krav` | Hent ett krav med suksesskriterier |
 | `get_krav_for_gjennomgang` | Forbered interaktiv gjennomgang med synlig kravhensikt, suksesskriteriers id/navn/behovForBegrunnelse (uten SK-beskrivelse — hentes ett SK om gangen via `begin_sk_review`) og eventuell eksisterende besvarelse |
 | `get_etterlevelse` | Hent etterlevelse for et spesifikt krav |

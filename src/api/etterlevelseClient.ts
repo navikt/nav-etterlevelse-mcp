@@ -86,15 +86,6 @@ function matchesJsonFilter(value: unknown, filter: string | undefined): boolean 
   return JSON.stringify(value ?? '').toLowerCase().includes(filter.toLowerCase());
 }
 
-function matchesTaggerFilter(value: unknown, filter: string[] | undefined): boolean {
-  if (!filter || filter.length === 0) {
-    return true;
-  }
-
-  const normalizedValue = extractStringArray(value).map((entry) => entry.toLowerCase());
-  return filter.every((tag) => normalizedValue.includes(tag.toLowerCase()));
-}
-
 function isNotFoundError(error: unknown): boolean {
   return error instanceof Error && error.message.includes('Etterlevelse API svarte 404');
 }
@@ -431,25 +422,34 @@ export class EtterlevelseClient {
       return [];
     }
 
-    const payload = await this.get('/krav', {
-      status: 'AKTIV',
-      pageNumber: 0,
-      pageSize: 200,
-    });
-
-    const items = extractArray<Record<string, unknown>>(payload);
-    return items
-      .filter((item) => matchesTaggerFilter(item.tagger, input.tagger))
-      .filter((item) => matchesJsonFilter(item.relevansFor, input.relevansFor))
-      .filter((item) => matchesJsonFilter(item.tema, input.tema))
-      .map((item) => ({
-        id: asString(item.id) ?? '',
-        kravNummer: Number(item.kravNummer ?? 0),
-        kravVersjon: Number(item.kravVersjon ?? 0),
-        navn: asString(item.navn) ?? asString(item.name) ?? 'Uten navn',
-        status: asString(item.status) ?? '',
-        tema: extractStringArray(item.tema),
-      }));
+    // Uten dokument: samme gjeldende krav som backend gir et dokument (AKTIV og UNDER_ARBEID, nyeste
+    // versjon), med relevansFor og tagger slik at kallere kan avgjøre relevans selv. Filter med
+    // pageSize 0 gir alle treff uten paginering.
+    const variableDefinitions: string[] = [];
+    const filterParts = ['gjeldendeKrav: true'];
+    const variables: Record<string, unknown> = {};
+    if (input.tagger && input.tagger.length > 0) {
+      variableDefinitions.push('$tagger: [String!]');
+      filterParts.push('tagger: $tagger');
+      variables.tagger = input.tagger;
+    }
+    if (input.tema) {
+      variableDefinitions.push('$tema: String');
+      filterParts.push('tema: $tema');
+      variables.tema = input.tema;
+    }
+    const signature = variableDefinitions.length > 0 ? `(${variableDefinitions.join(', ')})` : '';
+    const query = `query ListGjeldendeKrav${signature} {
+        krav(filter: { ${filterParts.join(', ')} }) {
+          content { id kravNummer kravVersjon navn status tagger relevansFor { code shortName } }
+        }
+      }`;
+    const data = await this.graphql(query, variables);
+    if (isRecord(data) && isRecord(data['krav'])) {
+      return extractArray<Record<string, unknown>>(data['krav']['content'])
+        .filter((item) => matchesJsonFilter(item.relevansFor, input.relevansFor));
+    }
+    return [];
   }
 
   // Alle versjoner av et krav, med status og tagger. Backend svarer med en tom side
