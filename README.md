@@ -76,7 +76,7 @@ bevart for auditing.
 | `delete_risikoscenario` | Slett risikoscenario (cascade-sletter tilknyttede tiltak) |
 | `write_tiltak` | Opprett/oppdater tiltak |
 | `delete_tiltak` | Slett tiltak |
-| `link_krav_to_risikoscenario` | Koble krav til risikoscenario |
+| `link_krav_to_risikoscenario` | Koble krav til risikoscenario. Bare krav med en aktiv versjon tagget «Personvernkonsekvensvurdering» |
 | `unlink_krav_from_risikoscenario` | Fjern krav-kobling fra risikoscenario |
 
 ### Navet (SharePoint) — les

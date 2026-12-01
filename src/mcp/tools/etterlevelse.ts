@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod/v4';
+import { EtterlevelseApiError } from '../../api/etterlevelseClient.js';
 import { authStore } from '../../auth/store.js';
 import { config } from '../../config.js';
 import { instrumentedRegisterTool } from '../instrumentedRegisterTool.js';
@@ -15,6 +16,7 @@ import {
 import type { SessionContext } from '../server.js';
 import { userKeyFor, workSessionTracker } from '../workSessionTracker.js';
 import { isWriteEnabled } from '../../unleash.js';
+import { erPvkKrav, PVK_TAGG } from './pvkKravRegel.js';
 
 const etterlevelseFrontendUrl = config.api.etterlevelseFrontendUrl;
 
@@ -1288,7 +1290,9 @@ export function registerEtterlevelseTools(server: McpServer, ctx: SessionContext
     'link_krav_to_risikoscenario',
     {
       description:
-        'Koble et krav-nummer til ett eller flere risikoscenarioer i PVK-dokumentet. Gjør at scenariet vises under det relevante kravet i PVK-visningen.',
+        'Koble et krav-nummer til ett eller flere risikoscenarioer i PVK-dokumentet. Gjør at scenariet vises under det relevante kravet i PVK-visningen. ' +
+        `Bare krav med en aktiv versjon som er tagget «${PVK_TAGG}» kan kobles. Finn dem med list_krav og tagger: ["${PVK_TAGG}"]. ` +
+        'Kobling er valgfri: risikoer som gjelder behandlingen som helhet, lagres som øvrige scenarioer uten krav.',
       inputSchema: {
         kravnummer: z
           .number()
@@ -1316,6 +1320,22 @@ export function registerEtterlevelseTools(server: McpServer, ctx: SessionContext
       }
 
       try {
+        const versjoner = await client.getKravVersjoner(kravnummer);
+        if (versjoner.length === 0) {
+          return toolError(`Fant ikke krav K${kravnummer}.`);
+        }
+        if (!erPvkKrav(versjoner)) {
+          return toolError(
+            `Krav K${kravnummer} kan ikke kobles til risikoscenarioer. ` +
+              `Bare krav med en aktiv versjon som er tagget «${PVK_TAGG}» kan kobles. ` +
+              `Finn gyldige krav med list_krav og tagger: ["${PVK_TAGG}"].`,
+          );
+        }
+      } catch (error) {
+        return toolError(error);
+      }
+
+      try {
         const result = await client.linkKravToRisikoscenarioer(kravnummer, risikoscenarioIder);
         return toolResult({
           success: true,
@@ -1326,6 +1346,16 @@ export function registerEtterlevelseTools(server: McpServer, ctx: SessionContext
           result,
         });
       } catch (error) {
+        // Backend sjekker alle koblingene på scenarioet når det lagres, ikke bare den nye.
+        // Et scenario med eldre koblinger til krav uten PVK-tagg avvises derfor med 400.
+        if (error instanceof EtterlevelseApiError && error.status === 400) {
+          return toolError(
+            `Backend avviste koblingen av K${kravnummer}. Kravet har PVK-tagg, så sannsynlig årsak er at ` +
+              'ett av scenarioene har eldre koblinger til krav uten PVK-tagg. ' +
+              'Sjekk koblingene med list_risikoscenarioer og fjern de ugyldige med unlink_krav_from_risikoscenario. ' +
+              `Detaljer: ${error.message}`,
+          );
+        }
         return toolError(error);
       }
     },
@@ -1356,6 +1386,17 @@ export function registerEtterlevelseTools(server: McpServer, ctx: SessionContext
           kravnummer,
         });
       } catch (error) {
+        // Backend sjekker koblingene som er igjen etter frakobling. Har scenarioet flere
+        // koblinger til krav uten PVK-tagg, avvises frakoblingen av hver enkelt.
+        if (error instanceof EtterlevelseApiError && error.status === 400) {
+          return toolError(
+            `Backend avviste frakoblingen av K${kravnummer}. Enten er kravet ikke koblet til scenarioet, ` +
+              'eller scenarioet har andre koblinger til krav uten PVK-tagg. ' +
+              'I det siste tilfellet fjerner write_risikoscenario med generelScenario: true alle koblingene. ' +
+              'Gyldige krav må da kobles på nytt med link_krav_to_risikoscenario. ' +
+              `Detaljer: ${error.message}`,
+          );
+        }
         return toolError(error);
       }
     },
