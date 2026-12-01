@@ -452,6 +452,13 @@ export class EtterlevelseClient {
       }));
   }
 
+  // Alle versjoner av et krav, med status og tagger. Backend svarer med en tom side
+  // når kravnummeret ikke finnes.
+  async getKravVersjoner(kravnummer: number): Promise<Array<Record<string, unknown>>> {
+    const payload = await this.get(`/krav/kravnummer/${kravnummer}`);
+    return extractArray<Record<string, unknown>>(payload);
+  }
+
   async getKrav(id: string): Promise<unknown> {
     const kravnummerMatch = /^K?(\d+)\.(\d+)$/i.exec(id.trim());
     if (kravnummerMatch) {
