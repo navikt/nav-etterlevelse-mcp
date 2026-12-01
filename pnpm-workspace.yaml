@@ -2,3 +2,6 @@ allowBuilds:
   esbuild: true
 overrides:
   fast-uri: "^4.1.2"
+  # GHSA-qxr8-q827-836c: unleash-client → make-fetch-happen@15 → cacache@20 krever glob@^13,
+  # som ikke har rettet versjon. Fjern når unleash-client tillater make-fetch-happen@16.
+  "cacache@20>glob": "^14.0.6"
