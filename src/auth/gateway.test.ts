@@ -15,7 +15,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 async function runRequest(
   app: express.Express,
   headers: Record<string, string> = {},
-): Promise<{ status: number; body: Record<string, unknown> }> {
+): Promise<{ status: number; body: Record<string, unknown>; wwwAuthenticate: string | null }> {
   const server = await new Promise<ReturnType<express.Express['listen']>>((resolve) => {
     const srv = app.listen(0, '127.0.0.1', () => resolve(srv));
   });
@@ -26,7 +26,7 @@ async function runRequest(
       headers,
     });
     const body = (await response.json()) as Record<string, unknown>;
-    return { status: response.status, body };
+    return { status: response.status, body, wwwAuthenticate: response.headers.get('www-authenticate') };
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
@@ -125,12 +125,18 @@ describe('createGatewayAuthMiddleware', () => {
         expect(res.body.navIdent).toBe('Z123456');
         expect(res.body.userEmail).toBe('ola@nav.no');
       }
+      if (tc.wantStatus === 401) {
+        // RFC 6750 3.1: ugyldig token gir error="invalid_token" i utfordringen.
+        expect(res.wwwAuthenticate).toBe('Bearer realm="nav-etterlevelse-mcp", error="invalid_token"');
+      }
     });
   }
 
   it('avviser manglende Bearer-header med 401', async () => {
     const res = await runRequest(buildApp());
     expect(res.status).toBe(401);
+    // Uten token skal utfordringen ikke ha feilkode (RFC 6750 3.1).
+    expect(res.wwwAuthenticate).toBe('Bearer realm="nav-etterlevelse-mcp"');
   });
 
   it('returnerer 502 når Texas-introspeksjon svarer med feilstatus', async () => {

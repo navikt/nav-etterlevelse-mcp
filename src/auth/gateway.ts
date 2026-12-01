@@ -143,7 +143,7 @@ export async function introspectGatewayToken(
   }
 
   if (claims.active !== true) {
-    throw new GatewayAuthError(401, 'unauthorized', 'Inactive or expired token');
+    throw new GatewayAuthError(401, 'invalid_token', 'Inactive or expired token');
   }
 
   const roles = Array.isArray(claims.roles) ? claims.roles : [];
@@ -193,7 +193,9 @@ export async function introspectGatewayToken(
 
 function sendGatewayAuthError(res: Response, status: number, error: string, description: string): void {
   if (status === 401) {
-    res.setHeader('WWW-Authenticate', 'Bearer realm="nav-etterlevelse-mcp"');
+    // RFC 6750 3.1: et ugyldig token får error="invalid_token". Mangler tokenet, sendes ingen kode.
+    const errorParam = error === 'invalid_token' ? ', error="invalid_token"' : '';
+    res.setHeader('WWW-Authenticate', `Bearer realm="nav-etterlevelse-mcp"${errorParam}`);
   }
   res.setHeader('Cache-Control', 'no-store');
   res.status(status).json({ error, error_description: description });
